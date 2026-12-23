@@ -62,7 +62,7 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-14   # Apple Silicon; the x86_64 slice is started under Rosetta
+    runs-on: macos-15-intel   # builds arm64 and x86_64 (the arm64 slice is checked, not started)
     steps:
       - uses: actions/checkout@v4
       - run: brew install ninja

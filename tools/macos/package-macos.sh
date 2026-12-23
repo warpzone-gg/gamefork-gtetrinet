@@ -35,13 +35,13 @@ if [ -n "$WZ" ]; then
 fi
 
 # Started from inside the bundle, so only @rpath and the bundled SDL can satisfy the loader.
-# The x86_64 slice runs under Rosetta on an Apple Silicon runner.
+# The native slice first; the x86_64 one also under Rosetta on an Apple Silicon runner.
 bin="$APP/Contents/MacOS/gtetrinet-ng"
 "$bin" --version | grep -qx "gtetrinet-ng $VERSION"
-DYLD_PRINT_LIBRARIES=1 SDL_VIDEODRIVER=dummy "$bin" --window --demo 8 --frames 600 --screenshot "$OUT/smoke-arm64.bmp" 2> "$OUT/dyld.log"
+DYLD_PRINT_LIBRARIES=1 SDL_VIDEODRIVER=dummy "$bin" --window --demo 8 --frames 600 --screenshot "$OUT/smoke-native.bmp" 2> "$OUT/dyld.log"
 grep libSDL2 "$OUT/dyld.log"
 grep -q "Contents/MacOS/../Frameworks/libSDL2-2.0.0.dylib\|Contents/Frameworks/libSDL2-2.0.0.dylib" "$OUT/dyld.log"
-test -s "$OUT/smoke-arm64.bmp"
+test -s "$OUT/smoke-native.bmp"
 if arch -x86_64 /usr/bin/true 2>/dev/null; then
   arch -x86_64 "$bin" --version | grep -qx "gtetrinet-ng $VERSION"
   SDL_VIDEODRIVER=dummy arch -x86_64 "$bin" --window --demo 8 --frames 600 --screenshot "$OUT/smoke-x86_64.bmp"
