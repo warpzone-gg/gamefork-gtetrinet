@@ -19,7 +19,7 @@ if [ "$(uname)" = Darwin ]; then
     rm -f "$PREF/crash-note.txt" "$PREF/crash-pending.txt"
 fi
 fail() { echo "FAIL: $*"; [ -f "$R" ] && cat "$R"; exit 1; }
-lines() { [ -f "$R" ] && wc -l < "$R" || echo 0; }
+lines() { [ -f "$R" ] && wc -l < "$R" | tr -d ' ' || echo 0; }
 
 # 1. crash -> note with the signal; GTN_TEST_CRASH exits 77 under ASan (no crash handler)
 rc=0; GTN_TEST_CRASH=1 "$GAME" --version > "$D/crash.log" 2>&1 || rc=$?
@@ -37,7 +37,8 @@ GTN_FAKE_WZ_FAIL=1 "$GAME" --version > /dev/null 2>&1
 "$GAME" --version > /dev/null 2>&1
 [ "$(lines)" = 1 ] || fail "crash not reported once"
 grep -q "game=gtetrinet-ng version=.* kind=crash title=crash (signal 11) detail=gtetrinet-ng .*previous start|signal 11|" "$R" || fail "crash report shape"
-grep -q "|gtetrinet-ng[-a-z]*(+0x" "$R" || fail "no frames in the crash report"
+# frames as glibc ("gtetrinet-ng(+0x...)") or macOS ("1   gtetrinet-ng   0x... on_crash + 100") prints them
+grep -q "|gtetrinet-ng[-a-z]*(+0x" "$R" || grep -q "|[0-9]* *gtetrinet-ng[-a-z]* *0x" "$R" || fail "no frames in the crash report"
 grep "kind=crash" "$R" | grep -q "$D" && fail "folder names in the crash report"
 [ ! -e "$PREF/crash-pending.txt" ] || fail "pending note not deleted"
 "$GAME" --version > /dev/null 2>&1
