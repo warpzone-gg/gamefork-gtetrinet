@@ -15,7 +15,7 @@ export GTN_FAKE_WZ_REPORTS=$R
 PREF=$XDG_DATA_HOME/gtetrinet-ng/gtetrinet-ng
 # macOS: SDL_GetPrefPath is in the account's real home whatever $HOME says
 if [ "$(uname)" = Darwin ]; then
-    PREF="$(cd ~"$(id -un)" && pwd)/Library/Application Support/gtetrinet-ng/gtetrinet-ng"
+    PREF="$(python3 -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)')/Library/Application Support/gtetrinet-ng/gtetrinet-ng"
     rm -f "$PREF/crash-note.txt" "$PREF/crash-pending.txt"
 fi
 fail() { echo "FAIL: $*"; [ -f "$R" ] && cat "$R"; exit 1; }
