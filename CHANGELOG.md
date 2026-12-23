@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41 — 2026-12-23
+
+Block themes from inside the game: press A on Options → Block style to open the theme
+catalog of warpzone.gg. A installs a theme and switches to it, A on an installed one removes
+it again. This works the same on every system, so the Android app now gets block themes
+too; on the computer the launcher's Mods tab and the game's catalog share the same themes.
+
 ## 0.1.40 — 2026-12-23
 
 GTetrinet NG is now open source on GitHub (github.com/warpzone-gg/gamefork-gtetrinet), and

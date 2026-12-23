@@ -1476,6 +1476,34 @@ static void feedback(gtn_app *a, int i)
     p->seen = *e;
 }
 
+static void themes_button(gtn_app *a, enum gtn_btn b)
+{
+    switch (b) {
+    case BTN_UP: if (gtn_cat.n) gtn_cat.sel = (gtn_cat.sel + gtn_cat.n - 1) % gtn_cat.n; break;
+    case BTN_DOWN: if (gtn_cat.n) gtn_cat.sel = (gtn_cat.sel + 1) % gtn_cat.n; break;
+    case BTN_A:
+        if (gtn_cat.failed && !gtn_cat.busy) gtn_catalog_open();   /* try again */
+        else if (!gtn_cat.busy) gtn_catalog_toggle(gtn_cat.sel);
+        break;
+    case BTN_B: case BTN_BACK: case BTN_START: a->screen = SCR_INPUT; break;   /* a running request still finishes */
+    default: break;
+    }
+}
+
+/* The catalog's finished request: themes changed, or what went wrong. */
+static void themes_update(gtn_app *a)
+{
+    switch (gtn_catalog_poll(&a->settings)) {
+    case GTN_CAT_ADDED:
+        if (gtn_settings_save(&a->settings) != 0)
+            gtn_set_status(a, "%s", gtn_tr("The block style works for this run, but could not be saved"));
+        break;
+    case GTN_CAT_LIST_FAILED: gtn_set_status(a, "%s", gtn_tr("The theme catalog could not be loaded")); break;
+    case GTN_CAT_CHANGE_FAILED: gtn_set_status(a, "%s", gtn_tr("The theme could not be installed or removed")); break;
+    default: break;
+    }
+}
+
 static void input_options_button(gtn_app *a, enum gtn_btn b, enum gtn_dev dev, SDL_JoystickID pad)
 {
     int dir = 0;
@@ -1497,6 +1525,13 @@ static void input_options_button(gtn_app *a, enum gtn_btn b, enum gtn_dev dev, S
         return;
     }
     if (a->options_row == 6) {
+        if (b == BTN_A && gtn_catalog_available()) {
+            /* the catalog: block themes from the Warpzone mod archive */
+            a->screen = SCR_THEMES;
+            gtn_cat.loaded = 0;
+            gtn_catalog_open();
+            return;
+        }
         gtn_theme_cycle(&a->settings, dir);
         gtn_theme_apply(&a->settings);
         if (gtn_settings_save(&a->settings) != 0)
@@ -1573,6 +1608,10 @@ void gtn_button(gtn_app *a, int who, enum gtn_dev dev, SDL_JoystickID pad, enum 
     }
     if (a->screen == SCR_RULES) {
         if (down) rules_button(a, b);
+        return;
+    }
+    if (a->screen == SCR_THEMES) {
+        if (down) themes_button(a, b);
         return;
     }
     /* replays: anyone works them, joined or not */
@@ -2187,6 +2226,7 @@ int main(int argc, char **argv)
         gtn_wz_update(a);
         gtn_browser_update(a);
         gtn_sync_update(a);
+        themes_update(a);
         int fw, fh;
         SDL_GetRendererOutputSize(a->ren, &fw, &fh);
         gtn_touch_view(a, fw, fh);
@@ -2219,6 +2259,7 @@ out:
     stop_session(a);
     gtn_sync_shutdown();
     gtn_glyphs_quit();
+    gtn_catalog_quit();
     gtn_wz_quit(a);
     gtn_ach_quit();
     gtn_browser_close(a);

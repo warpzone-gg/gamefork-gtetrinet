@@ -41,7 +41,8 @@ presets = [{ id = "ffa", label = "TetriNET" }]
 # Block themes (src/app/themes.c): a GTetrinet theme folder (theme.cfg, blocks.png in GTetrinet's
 # layout, optional WAV sounds) at the top of the archive, or one per subfolder. The game reads the
 # launcher's active.lock.json at start and when Options opens; themes are cosmetic and local, so
-# rooms do not carry them.
+# rooms do not carry them. The game's own catalog (Options -> Block style, A) installs and removes
+# them with wz_mods_add/wz_mods_remove into the same store, Android included.
 [mods]
 categories = [{ id = "blocks", label = "Block themes", description = "GTetrinet theme folders: theme.cfg, blocks.png and optional sounds, picked under Options -> Block style" }]
 max_size_mb = 10
@@ -117,14 +118,14 @@ bot_training = true
 mods = true
 warp = true
 common_settings = true
-platforms_equal = false
+platforms_equal = true
 achievements = true
 friends = true
 spectators = true
 replays = true
 replay_resume = "n/a"
 translations = ["en", "de", "fr", "es", "zh-Hans", "ru"]
-unsupported_reason = { platforms_equal = "The Android app does not load launcher mods (block themes) yet.", online_players = "TetriNET rooms hold eight players." }
+unsupported_reason = { online_players = "TetriNET rooms hold eight players." }
 
 # Our own achievements (src/app/achieve.c; test_achieve checks ids, points and texts agree).
 [[achievements]]

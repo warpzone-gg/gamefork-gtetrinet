@@ -350,7 +350,9 @@ static void draw_input_options(gtn_app *a)
     y += gap + 4 * s;
     /* the status line (a failed save) takes this place at Deck height */
     if (!a->status[0] && y + 10 * s <= a->h - 14 * s)
-        gtn_text_center_fit(a->w / 2, y, s, a->w - 32, MUTED, gtn_tr("Saved for all local players, keyboard and controllers."));
+        gtn_text_center_fit(a->w / 2, y, s, a->w - 32, MUTED,
+                            a->options_row == 6 && gtn_catalog_available() ? gtn_tr("A: more block themes from Warpzone")
+                                                                           : gtn_tr("Saved for all local players, keyboard and controllers."));
     status_line(a);
     hints(a, gtn_tr("Up/Down: choose   Left/Right/A: change   Y: default   B/Esc/Start: back"));
 }
@@ -1594,6 +1596,42 @@ static void draw_replays(gtn_app *a)
     hints(a, gtn_tr("Up/Down: choose   A/Enter: watch   B/Esc: back"));
 }
 
+static void draw_themes(gtn_app *a)
+{
+    int s = ts(a);
+    gtn_text_center_fit(a->w / 2, 14 * s, 3 * s, a->w - 32, TEXT, gtn_tr("Block themes"));
+    int bx = 24 * s, bw = a->w - 48 * s, rh = 26 * s, y0 = 50 * s;
+    int rows = (a->h - y0 - 40 * s) / rh;
+    if (rows < 1) rows = 1;
+    const char *empty = NULL;
+    if (gtn_cat.busy == 1) empty = gtn_tr("Loading the theme catalog...");
+    else if (gtn_cat.failed) empty = gtn_tr("The theme catalog could not be loaded");
+    else if (gtn_cat.loaded && !gtn_cat.n) empty = gtn_tr("No block themes in the catalog yet");
+    if (empty) gtn_text_center_fit(a->w / 2, a->h / 2 - 8 * s, 2 * s, a->w - 32, MUTED, empty);
+    int first = gtn_cat.sel >= rows ? gtn_cat.sel - rows + 1 : 0;
+    for (int i = first; gtn_cat.busy != 1 && i < gtn_cat.n && i < first + rows; i++) {
+        const gtn_catalog_entry *e = &gtn_cat.e[i];
+        int y = y0 + (i - first) * rh, sel = i == gtn_cat.sel;
+        gtn_tap_add(a, bx, y, bw, rh - 2 * s, &gtn_cat.sel, i, BTN_A);
+        gtn_fill(bx, y, bw, rh - 2 * s, sel ? gtn_rgb(0x2a, 0x30, 0x48) : PANEL);
+        const char *mark = gtn_cat.busy && gtn_cat.busy_on == i
+                               ? gtn_tr(gtn_cat.busy == 2 ? N_("Installing...") : N_("Removing..."))
+                               : e->active ? gtn_tr("Installed") : "";
+        int ty = y + (rh - 2 * s) / 2 - 4 * s, mw = gtn_text_width(s, mark);
+        int tx = bx + 8 * s, room = bw - 24 * s - mw;
+        int title_w = gtn_text_width(s, e->title);
+        gtn_text_fit(tx, ty, s, room, sel ? ACCENT : TEXT, e->title);
+        if (e->author[0] && title_w + 16 * s < room) {
+            char by[96];
+            snprintf(by, sizeof by, gtn_tr("by %s"), e->author);
+            gtn_text_fit(tx + title_w + 16 * s, ty, s, room - title_w - 16 * s, MUTED, by);
+        }
+        if (*mark) gtn_text(bx + bw - 8 * s - mw, ty, s, e->active ? ACCENT : MUTED, mark);
+    }
+    status_line(a);
+    hints(a, gtn_cat.failed ? gtn_tr("A: try again   B/Esc: back") : gtn_tr("Up/Down: choose   A: install or remove   B/Esc: back"));
+}
+
 static void slot_name_of(const gtn_replay_view *v, int sl, char *out, size_t n)
 {
     if (sl >= 1 && sl <= TN_MAX_SLOTS && v->names[sl][0]) snprintf(out, n, "%s", v->names[sl]);
@@ -1720,6 +1758,7 @@ void gtn_draw(gtn_app *a)
     case SCR_REPLAY: draw_replay(a); break;
     case SCR_RANKED: draw_ranked(a); break;
     case SCR_BOARDS: draw_boards(a); break;
+    case SCR_THEMES: draw_themes(a); break;
     }
     draw_toast(a);
     draw_prompt(a);

@@ -39,9 +39,12 @@ Windows `%APPDATA%\gtetrinet-ng\gtetrinet-ng\themes\`; the game makes it on firs
 On Linux the themes of an old GTetrinet in `~/.gtetrinet/themes/` are offered too. They appear
 under Options → Block style after the small theme, before the launcher's mods.
 
-Block themes: GTetrinet theme folders installed as mods in the Warpzone launcher (Mods tab,
-category Block themes) appear under Options → Block style after Modern and Original
-GTetrinet. A theme mod is a zip with the theme folder at its top (`theme.cfg`, the blocks
+Block themes: GTetrinet theme folders installed as Warpzone mods (category Block themes)
+appear under Options → Block style after Modern and Original GTetrinet. Install them in the
+Warpzone launcher (Mods tab) or in the game: A on Options → Block style opens the theme
+catalog, where A installs a theme (and picks it) or removes an installed one. Both use the
+same mods folder, so either sees what the other installed; on Android the game's catalog is
+the way to get them. A theme mod is a zip with the theme folder at its top (`theme.cfg`, the blocks
 picture and optional sounds) or one theme per subfolder. The picture uses GTetrinet's layout
 at the theme's `BlockSize` (4–64): the five colours and nine specials in the first row, the
 same at half size below, then the 12×22 field backdrop and the half-size one beside it.

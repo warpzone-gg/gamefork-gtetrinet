@@ -9,6 +9,7 @@
 #include "sound.h"
 #include "i18n.h"
 #include "small_png.h"
+#include "version.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -24,6 +25,11 @@
 #define SEP '/'
 #endif
 
+#if defined(GTN_WARPZONE) && !defined(GTN_BASELINE_OFF)
+#include "warpzone.h"
+#define GTN_CATALOG_WZ 1
+#endif
+
 #define GAME "gtetrinet-ng"
 #define CFG_MAX (64 << 10)
 #define PNG_MAX (8 << 20)
@@ -34,6 +40,8 @@ static int nthemes;
 static char dir_override[600];
 static char dir_cache[600];
 static char user_dir[1100];
+static char lock_names[GTN_THEMES_MAX][64];   /* the mods of the active set, as the scan read them */
+static int nlock;
 
 /* ---------------------------------------------------------------- theme.cfg */
 
@@ -309,6 +317,7 @@ int gtn_themes_scan(void)
 
 static void scan_mods(void)
 {
+    nlock = 0;
     const char *root = gtn_themes_dir();
     if (!root[0]) return;
     char path[700];
@@ -344,6 +353,7 @@ static void scan_mods(void)
         p = e + 1;
     }
     free(lock);
+    for (int i = 0; i < nmods; i++) snprintf(lock_names[nlock++], sizeof lock_names[0], "%s", mods[i].name);
     for (int i = 1; i < nmods; i++)   /* stable: equal ranks keep the listed order */
         for (int k = i; k > 0 && mods[k - 1].rank > mods[k].rank; k--) {
             entry t = mods[k];
@@ -456,4 +466,162 @@ const char *gtn_theme_label(const gtn_settings *s)
         return t ? (t->builtin ? gtn_tr(t->name) : t->name) : gtn_tr("Modern");
     }
     return gtn_tr(s->blocks == GTN_BLOCKS_ORIGINAL ? N_("Original GTetrinet") : N_("Modern"));
+}
+
+int gtn_themes_mod_active(const char *name)
+{
+    for (int i = 0; i < nlock; i++)
+        if (!strcmp(lock_names[i], name)) return 1;
+    return 0;
+}
+
+/* ---------------------------------------------------------------- the catalog */
+
+gtn_catalog gtn_cat;
+
+#if GTN_CATALOG_WZ
+static char *wz_list(void) { return wz_mods_list(GAME, "blocks", NULL, NULL); }
+static char *wz_change(const char *name, int add)
+{
+    return add ? wz_mods_add(GAME, TN_VERSION, name, 1, NULL) : wz_mods_remove(GAME, TN_VERSION, name, 1, NULL);
+}
+static const gtn_catalog_backend wz_backend = {wz_list, wz_change, wz_string_free};
+static const gtn_catalog_backend *backend = &wz_backend;
+#else
+static const gtn_catalog_backend *backend;
+#endif
+
+void gtn_catalog_set_backend(const gtn_catalog_backend *b) { backend = b; }
+int gtn_catalog_available(void) { return backend && backend->list && backend->change; }
+
+/* one request at a time: the worker fills these, then sets done */
+static SDL_Thread *worker;
+static SDL_atomic_t done;
+static int job_kind;            /* the busy value it runs for */
+static char job_name[49];
+static char *job_result;
+
+static int catalog_main(void *arg)
+{
+    (void)arg;
+    job_result = job_kind == 1 ? backend->list() : backend->change(job_name, job_kind == 2);
+    SDL_AtomicSet(&done, 1);
+    return 0;
+}
+
+static int start_job(int kind, const char *name)
+{
+    if (!gtn_catalog_available() || worker) return -1;
+    job_kind = kind;
+    snprintf(job_name, sizeof job_name, "%s", name ? name : "");
+    job_result = NULL;
+    SDL_AtomicSet(&done, 0);
+    worker = SDL_CreateThread(catalog_main, "gtn-themes", NULL);
+    if (!worker) return -1;
+    gtn_cat.busy = kind;
+    return 0;
+}
+
+int gtn_catalog_open(void)
+{
+    gtn_cat.failed = 0;
+    return start_job(1, NULL);
+}
+
+int gtn_catalog_toggle(int i)
+{
+    if (i < 0 || i >= gtn_cat.n || worker) return -1;
+    if (start_job(gtn_cat.e[i].active ? 3 : 2, gtn_cat.e[i].name) != 0) return -1;
+    gtn_cat.busy_on = i;
+    return 0;
+}
+
+/* the end of the JSON object starting at o (strings skipped), or NULL */
+static const char *object_end(const char *o)
+{
+    int depth = 0;
+    for (const char *p = o; *p; p++) {
+        if (*p == '"') {
+            for (p++; *p && *p != '"'; p++)
+                if (*p == '\\' && p[1]) p++;
+            if (!*p) return NULL;
+        } else if (*p == '{' || *p == '[') depth++;
+        else if (*p == '}' || *p == ']') {
+            if (--depth == 0) return p;
+        }
+    }
+    return NULL;
+}
+
+static void parse_list(const char *json)
+{
+    gtn_cat.n = 0;
+    const char *p = json ? strchr(json, '[') : NULL;
+    while (p && gtn_cat.n < GTN_CATALOG_MAX) {
+        const char *o = strchr(p, '{');
+        if (!o) break;
+        const char *e = object_end(o);
+        if (!e) break;
+        gtn_catalog_entry *c = &gtn_cat.e[gtn_cat.n];
+        memset(c, 0, sizeof *c);
+        char cat[32] = "";
+        /* only what the store can hold under its name, and only block themes */
+        if (jfield(o, e, "name", c->name, sizeof c->name) && mod_token(c->name, "") &&
+            (!jfield(o, e, "category", cat, sizeof cat) || !strcmp(cat, "blocks"))) {
+            if (!jfield(o, e, "title", c->title, sizeof c->title) || !c->title[0])
+                memcpy(c->title, c->name, sizeof c->name);   /* name is the shorter */
+            jfield(o, e, "author", c->author, sizeof c->author);
+            jfield(o, e, "latest", c->latest, sizeof c->latest);
+            c->active = gtn_themes_mod_active(c->name);
+            gtn_cat.n++;
+        }
+        p = e + 1;
+    }
+    if (gtn_cat.sel >= gtn_cat.n) gtn_cat.sel = gtn_cat.n ? gtn_cat.n - 1 : 0;
+}
+
+int gtn_catalog_poll(gtn_settings *s)
+{
+    if (!worker || !SDL_AtomicGet(&done)) return 0;
+    SDL_WaitThread(worker, NULL);
+    worker = NULL;
+    int kind = job_kind;
+    char *r = job_result;
+    job_result = NULL;
+    gtn_cat.busy = 0;
+    int ret;
+    if (kind == 1) {
+        if (r) { parse_list(r); gtn_cat.loaded = 1; }
+        else gtn_cat.failed = 1;
+        ret = r ? GTN_CAT_LISTED : GTN_CAT_LIST_FAILED;
+    } else if (!r) {
+        ret = GTN_CAT_CHANGE_FAILED;
+    } else {
+        gtn_themes_scan();
+        for (int i = 0; i < gtn_cat.n; i++) gtn_cat.e[i].active = gtn_themes_mod_active(gtn_cat.e[i].name);
+        ret = kind == 2 ? GTN_CAT_ADDED : GTN_CAT_REMOVED;
+        if (kind == 2 && s) {
+            /* the new mod's theme, or its pack's first one */
+            size_t nl = strlen(job_name);
+            for (int i = 0; i < nthemes; i++)
+                if (!strncmp(themes[i].id, job_name, nl) && (!themes[i].id[nl] || themes[i].id[nl] == '/')) {
+                    s->blocks = GTN_BLOCKS_THEME;
+                    snprintf(s->theme, sizeof s->theme, "%s", themes[i].id);
+                    break;
+                }
+        }
+        if (s) gtn_theme_apply(s);
+    }
+    if (r) backend->release(r);
+    return ret;
+}
+
+void gtn_catalog_quit(void)
+{
+    if (!worker) return;
+    SDL_WaitThread(worker, NULL);
+    worker = NULL;
+    if (job_result) backend->release(job_result);
+    job_result = NULL;
+    gtn_cat.busy = 0;
 }

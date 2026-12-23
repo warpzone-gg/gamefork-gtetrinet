@@ -116,6 +116,10 @@ static int all_glyphs(const char *t)
     return 1;
 }
 
+static void release(char *s) { free(s); }
+static char *no_list(void) { return NULL; }
+static char *no_change(const char *name, int add) { (void)name; (void)add; return NULL; }
+
 /* Every screen in one language; returns how often text had to be cut. */
 static int draw_all(gtn_app *a, SDL_Surface *surface, const char *tag)
 {
@@ -136,6 +140,9 @@ static int draw_all(gtn_app *a, SDL_Surface *surface, const char *tag)
         {SCR_TITLE, 12, 0, 0, "title12"}, {SCR_LOBBY, 12, 0, 0, "lobby12"}, {SCR_LOBBY, 12, 2, 0, "lobby12-tn2"},
         {SCR_GAME, 12, 1, 0, "game12"}, {SCR_GAME, 12, 2, 0, "game12-tn2"}, {SCR_GAME, 12, 3, 0, "game12-orig"},
         {SCR_GAME, 11, 1, 0, "game11"}, {SCR_GAME, 9, 1, 0, "game9"},
+        /* the block-theme catalog: a list (one installed, one being installed), loading, empty, failed */
+        {SCR_THEMES, 0, 0, 0, "themes"}, {SCR_THEMES, 0, 0, 0, "themes-loading"}, {SCR_THEMES, 0, 0, 0, "themes-empty"},
+        {SCR_THEMES, 0, 0, 0, "themes-failed"},
     };
     int cut = 0;
     for (size_t i = 0; i < sizeof views / sizeof *views; i++) {
@@ -152,6 +159,25 @@ static int draw_all(gtn_app *a, SDL_Surface *surface, const char *tag)
             gtn_themes_scan();
             a->settings.blocks = GTN_BLOCKS_THEME;
             snprintf(a->settings.theme, sizeof a->settings.theme, "builtin:small");
+        }
+        memset(&gtn_cat, 0, sizeof gtn_cat);
+        if (views[i].screen == SCR_THEMES) {
+            static const char *const titles[] = {"Wilhelmina's very long block theme name", "Glass", "Neon", "Retro 1989", "Pastel"};
+            if (!strstr(views[i].name, "-")) {
+                gtn_cat.n = 5;
+                for (int k = 0; k < gtn_cat.n; k++) {
+                    snprintf(gtn_cat.e[k].name, sizeof gtn_cat.e[k].name, "theme-%d", k);
+                    snprintf(gtn_cat.e[k].title, sizeof gtn_cat.e[k].title, "%s", titles[k]);
+                    snprintf(gtn_cat.e[k].author, sizeof gtn_cat.e[k].author, "Konstantin_99");
+                }
+                gtn_cat.e[0].active = gtn_cat.e[3].active = 1;
+                gtn_cat.busy = 2;
+                gtn_cat.busy_on = 1;
+                gtn_cat.sel = 3;
+            }
+            gtn_cat.loaded = !strstr(views[i].name, "loading");
+            if (strstr(views[i].name, "loading")) gtn_cat.busy = 1;
+            gtn_cat.failed = strstr(views[i].name, "failed") != NULL;
         }
         snprintf(a->entry, sizeof a->entry, "tetrinet.example:31457");
         if (views[i].screen == SCR_NEWS) {
@@ -231,6 +257,9 @@ int main(int argc, char **argv)
     remove(path);
     SDL_SetMainReady();
     CHECK(SDL_Init(SDL_INIT_EVENTS) == 0);
+    /* a catalog as a release build has it, so Options shows its hint (nothing is asked) */
+    static const gtn_catalog_backend no_catalog = {no_list, no_change, release};
+    gtn_catalog_set_backend(&no_catalog);
 
     /* The table: unique keys, a text in every language, and their special letters in use. */
     int umlauts = 0, accents = 0, cyrillic = 0, chinese = 0;

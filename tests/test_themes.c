@@ -415,6 +415,158 @@ static void check_options(gtn_app *a, const char *ini)
     CHECK(loaded.blocks == GTN_BLOCKS_ORIGINAL);
 }
 
+/* ---- the catalog against a stand-in archive: it installs into the mods folder as libwarpzone does */
+
+static int fail_list, fail_change, zebra_active;
+static char lock_before[4096];
+
+static void write_lock(void)
+{
+    char text[4096];
+    snprintf(text, sizeof text, "%s", lock_before);
+    if (zebra_active) {
+        /* zebra-blocks after the others */
+        char *end = strstr(text, "],\"order\"");
+        if (end) {
+            char tail[2048];
+            snprintf(tail, sizeof tail, "%s", end);
+            snprintf(end, sizeof text - (size_t)(end - text), ",{\"name\":\"zebra-blocks\",\"version\":\"1.0.0\",\"sha256\":\"00\","
+                     "\"size\":1,\"category\":\"blocks\"}%s", tail);
+        }
+    }
+    write_text(root, "active.lock.json", text);
+}
+
+static void release(char *s) { free(s); }
+static char *fake_list(void)
+{
+    if (fail_list) return NULL;
+    /* a map of another category, a name the store cannot hold, nested data and a brace in a text */
+    return strdup("[{\"game\":\"gtetrinet-ng\",\"name\":\"tiny-blocks\",\"title\":\"Tiny blocks\",\"category\":\"blocks\","
+                  "\"author\":\"Nora\",\"latest\":\"1.2.0\",\"description\":\"small {and} round\",\"downloads\":3,"
+                  "\"updated\":1,\"tags\":[\"small\"]},"
+                  "{\"game\":\"gtetrinet-ng\",\"name\":\"a-map\",\"title\":\"A map\",\"category\":\"maps\",\"author\":\"Ben\","
+                  "\"latest\":\"1.0.0\",\"description\":\"\",\"downloads\":0,\"updated\":1,\"tags\":[]},"
+                  "{\"game\":\"gtetrinet-ng\",\"name\":\"../evil\",\"title\":\"Evil\",\"category\":\"blocks\",\"author\":\"Ben\","
+                  "\"latest\":\"1.0.0\",\"description\":\"\",\"downloads\":0,\"updated\":1,\"tags\":[]},"
+                  "{\"game\":\"gtetrinet-ng\",\"name\":\"zebra-blocks\",\"title\":\"Zebra \\\"stripes\\\"\",\"category\":\"blocks\","
+                  "\"author\":\"Max\",\"latest\":\"1.0.0\",\"description\":\"\",\"downloads\":9,\"updated\":2,\"tags\":[]}]");
+}
+
+static char *fake_change(const char *name, int add)
+{
+    if (fail_change || strcmp(name, "zebra-blocks")) return NULL;
+    SDL_Delay(30);   /* the network */
+    if (add) {
+        char d[800], p[900];
+        size_t n = 0;
+        snprintf(p, sizeof p, "%s/legacy/themes/small/blocks.png", srcdir);
+        unsigned char *small = slurp(p, &n);
+        mod_dir(d, sizeof d, "zebra-blocks", "1.0.0", NULL);
+        write_text(d, "theme.cfg", "[Theme]\nName=Zebra stripes\n[Graphics]\nBlockSize=16\n");
+        if (small) write_file(d, "blocks.png", small, n);
+        free(small);
+    }
+    zebra_active = add;
+    write_lock();
+    return strdup("{\"lockfile\":{},\"paths\":[]}");
+}
+
+static void wait_catalog(gtn_app *a)
+{
+    for (int i = 0; i < 400 && gtn_cat.busy; i++) {
+        SDL_Delay(5);
+        themes_update(a);
+    }
+    CHECK(!gtn_cat.busy);
+}
+
+static void check_catalog(gtn_app *a, const char *ini)
+{
+    char lock[800];
+    snprintf(lock, sizeof lock, "%s/active.lock.json", root);
+    size_t n = 0;
+    char *text = (char *)slurp(lock, &n);
+    CHECK(text != NULL);
+    if (text) { snprintf(lock_before, sizeof lock_before, "%.*s", (int)n, text); free(text); }
+
+    /* without libwarpzone there is no catalog: A on Block style cycles as before */
+    CHECK(!gtn_catalog_available() && gtn_catalog_open() != 0);
+    static const gtn_catalog_backend fake = {fake_list, fake_change, release};
+    gtn_catalog_set_backend(&fake);
+    CHECK(gtn_catalog_available());
+
+    a->screen = SCR_TITLE;
+    a->status[0] = 0;
+    press(a, SDL_CONTROLLER_BUTTON_X);
+    press(a, SDL_CONTROLLER_BUTTON_DPAD_UP);
+    CHECK(a->screen == SCR_INPUT && a->options_row == 6);
+    gtn_draw(a);
+    /* the archive cannot be reached: said so, A asks again */
+    fail_list = 1;
+    press(a, SDL_CONTROLLER_BUTTON_A);
+    CHECK(a->screen == SCR_THEMES && gtn_cat.busy == 1);
+    gtn_draw(a);
+    wait_catalog(a);
+    CHECK(gtn_cat.failed && !gtn_cat.loaded && strstr(a->status, "could not be loaded"));
+    gtn_draw(a);
+    fail_list = 0;
+    press(a, SDL_CONTROLLER_BUTTON_A);
+    wait_catalog(a);
+    /* block themes only, names the store can hold; tiny-blocks is in the active set */
+    CHECK(gtn_cat.loaded && !gtn_cat.failed && gtn_cat.n == 2);
+    CHECK(!strcmp(gtn_cat.e[0].name, "tiny-blocks") && gtn_cat.e[0].active && !strcmp(gtn_cat.e[0].author, "Nora"));
+    CHECK(!strcmp(gtn_cat.e[1].name, "zebra-blocks") && !gtn_cat.e[1].active && !strcmp(gtn_cat.e[1].title, "Zebra \"stripes\""));
+    CHECK(!strcmp(gtn_cat.e[1].latest, "1.0.0"));
+    gtn_draw(a);
+
+    /* install: chosen, drawn and saved */
+    press(a, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    CHECK(gtn_cat.sel == 1);
+    press(a, SDL_CONTROLLER_BUTTON_A);
+    CHECK(gtn_cat.busy == 2 && gtn_cat.busy_on == 1);
+    gtn_draw(a);
+    press(a, SDL_CONTROLLER_BUTTON_A);   /* one request at a time */
+    wait_catalog(a);
+    CHECK(gtn_cat.e[1].active && gtn_theme_find("zebra-blocks") >= 0);
+    CHECK(a->settings.blocks == GTN_BLOCKS_THEME && !strcmp(a->settings.theme, "zebra-blocks") && gtn_theme_blocks_loaded());
+    CHECK(!strcmp(gtn_theme_label(&a->settings), "Zebra stripes"));
+    gtn_settings loaded;
+    gtn_settings_load(&loaded);
+    CHECK(!strcmp(loaded.theme, "zebra-blocks"));
+    /* the other themes are still there */
+    CHECK(gtn_theme_find("tiny-blocks") >= 0 && gtn_theme_find("pack/Alpha") >= 0);
+
+    /* a failing change is said and changes nothing */
+    fail_change = 1;
+    a->status[0] = 0;
+    press(a, SDL_CONTROLLER_BUTTON_A);
+    wait_catalog(a);
+    CHECK(gtn_cat.e[1].active && strstr(a->status, "could not be installed"));
+    fail_change = 0;
+
+    /* remove: Modern is drawn, the choice stays saved for when it is back */
+    press(a, SDL_CONTROLLER_BUTTON_A);
+    CHECK(gtn_cat.busy == 3);
+    wait_catalog(a);
+    CHECK(!gtn_cat.e[1].active && gtn_theme_find("zebra-blocks") < 0 && !gtn_theme_blocks_loaded());
+    CHECK(!strcmp(gtn_theme_label(&a->settings), "Modern"));
+    gtn_settings_load(&loaded);
+    CHECK(!strcmp(loaded.theme, "zebra-blocks"));
+
+    /* B goes back to Options; a request still running there finishes */
+    press(a, SDL_CONTROLLER_BUTTON_A);
+    press(a, SDL_CONTROLLER_BUTTON_B);
+    CHECK(a->screen == SCR_INPUT);
+    wait_catalog(a);
+    CHECK(!strcmp(a->settings.theme, "zebra-blocks") && gtn_theme_blocks_loaded());
+    press(a, SDL_CONTROLLER_BUTTON_DPAD_LEFT);   /* Left/Right still cycle with a catalog */
+    CHECK(strcmp(a->settings.theme, "zebra-blocks"));
+    gtn_catalog_quit();
+    gtn_catalog_set_backend(NULL);
+    (void)ini;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) return 2;
@@ -441,6 +593,7 @@ int main(int argc, char **argv)
     SDL_Renderer *ren = s ? SDL_CreateSoftwareRenderer(s) : NULL;
     CHECK(ren && gtn_render_init(ren) == 0);
     check_options(&a, ini);
+    check_catalog(&a, ini);
     gtn_render_quit();
     if (ren) SDL_DestroyRenderer(ren);
     SDL_FreeSurface(s);
