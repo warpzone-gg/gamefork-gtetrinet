@@ -13,7 +13,11 @@ unset GTN_NO_REPORT GTN_FAKE_WZ_FAIL
 R=$D/reports.txt
 export GTN_FAKE_WZ_REPORTS=$R
 PREF=$XDG_DATA_HOME/gtetrinet-ng/gtetrinet-ng
-[ "$(uname)" = Darwin ] && PREF="$HOME/Library/Application Support/gtetrinet-ng/gtetrinet-ng"   # SDL_GetPrefPath
+# macOS: SDL_GetPrefPath is in the account's real home whatever $HOME says
+if [ "$(uname)" = Darwin ]; then
+    PREF="$(cd ~"$(id -un)" && pwd)/Library/Application Support/gtetrinet-ng/gtetrinet-ng"
+    rm -f "$PREF/crash-note.txt" "$PREF/crash-pending.txt"
+fi
 fail() { echo "FAIL: $*"; [ -f "$R" ] && cat "$R"; exit 1; }
 lines() { [ -f "$R" ] && wc -l < "$R" || echo 0; }
 
