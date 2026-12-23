@@ -1,0 +1,7 @@
+/build*/
+/dist/
+*.bmp
+__pycache__/
+*.pyc
+/.tools/
+/.toolchain/

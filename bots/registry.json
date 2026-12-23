@@ -1,0 +1,10 @@
+{
+  "bots": [
+    { "id": "easy", "name": "Easy", "params": { "think_ms": 420, "mistake_pct": 25, "w_height": 510, "w_lines": 760, "w_holes": 357, "w_bump": 184, "w_well": 0, "sp_self": 8, "sp_hoard": 1 } },
+    { "id": "normal", "name": "Normal", "params": { "think_ms": 210, "mistake_pct": 6, "w_height": 510, "w_lines": 760, "w_holes": 357, "w_bump": 184, "w_well": 0, "sp_self": 8, "sp_hoard": 1 } },
+    { "id": "hard", "name": "Hard", "params": { "think_ms": 95, "mistake_pct": 0, "w_height": 510, "w_lines": 760, "w_holes": 357, "w_bump": 184, "w_well": 0, "sp_self": 8, "sp_hoard": 1 } },
+    { "id": "beginner", "name": "Beginner", "params": { "think_ms": 420, "mistake_pct": 60, "w_height": 510, "w_lines": 760, "w_holes": 357, "w_bump": 184, "w_well": 0, "sp_self": 8, "sp_hoard": 1 } },
+    { "id": "skilled", "name": "Skilled", "params": { "think_ms": 150, "mistake_pct": 2, "w_height": 510, "w_lines": 760, "w_holes": 357, "w_bump": 184, "w_well": 0, "sp_self": 8, "sp_hoard": 1 } },
+    { "id": "expert", "name": "Expert", "params": { "think_ms": 70, "mistake_pct": 0, "w_height": 628, "w_lines": 760, "w_holes": 357, "w_bump": 184, "w_well": 111, "sp_self": 8, "sp_hoard": 1 } }
+  ]
+}

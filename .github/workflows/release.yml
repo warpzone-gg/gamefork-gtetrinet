@@ -1,0 +1,144 @@
+# Release: a tag v<version> (= the VERSION file, with a CHANGELOG.md section) builds every
+# platform with tools/ci/build-release.sh, creates the GitHub release and publishes the same
+# version on warpzone.gg with `wz publish` (repository secret WARPZONE_PUBLISH_TOKEN).
+# libwarpzone and wz come from the Warpzone platform's releases at the versions pinned in
+# packaging/warpzone/. Run by hand (workflow_dispatch) it only builds.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  WARPZONE_RELEASES: https://github.com/warpzone-gg/warpzone/releases/download
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v=$(tr -d ' \n' < VERSION)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "${GITHUB_REF_NAME#v}" != "$v" ]; then
+            echo "tag $GITHUB_REF_NAME does not match VERSION $v" >&2; exit 1
+          fi
+          grep -q "^## $v " CHANGELOG.md || { echo "CHANGELOG.md has no section ## $v" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    # Debian 12 (glibc 2.36): runs on current distributions and the Steam Deck; SDL2 is bundled.
+    container: debian:12
+    steps:
+      - name: Packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config curl ca-certificates \
+            python3 python3-pil libsdl2-dev binutils file
+      - uses: actions/checkout@v4
+      - run: tools/ci/build-release.sh linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/gtetrinet-ng-linux-x86_64.tar.gz
+            dist/install.sh
+            dist/launcher.py
+            dist/Install-GTetrinet-NG.desktop
+
+  windows:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 ninja-build
+      - run: tools/ci/build-release.sh windows
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/gtetrinet-ng-windows-x86_64.zip }
+
+  macos:
+    needs: version
+    runs-on: macos-14   # Apple Silicon; the x86_64 slice is started under Rosetta
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ninja
+      - run: tools/ci/build-release.sh macos
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/gtetrinet-ng-macos-universal.tar.gz }
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: .toolchain/android/dl
+          key: android-toolchain-${{ hashFiles('tools/android/fetch.sh', 'tools/android/SHA256SUMS') }}
+      - name: Signing key
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "secret ANDROID_KEYSTORE_BASE64 is missing" >&2; exit 1; }
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - run: tools/ci/build-release.sh android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: dist/gtetrinet-ng-android.apk }
+
+  release:
+    needs: [version, linux, windows, macos, android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, merge-multiple: true }
+      - name: Assets and notes
+        run: |
+          mkdir -p out
+          for a in gtetrinet-ng-linux-x86_64.tar.gz gtetrinet-ng-windows-x86_64.zip gtetrinet-ng-macos-universal.tar.gz \
+                   gtetrinet-ng-android.apk install.sh launcher.py Install-GTetrinet-NG.desktop; do
+            [ -f "artifacts/$a" ] || { echo "missing $a" >&2; exit 1; }
+            mv "artifacts/$a" out/
+          done
+          (cd out && sha256sum * > SHA256SUMS)
+          sed -n "/^## $V /,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
+          [ -s notes.md ]
+          ls -la out
+      - name: wz
+        run: |
+          W=$(tr -d ' \n' < packaging/warpzone/wz-version)
+          curl -fsSLo wz "$WARPZONE_RELEASES/v$W/wz-$W-x86_64-unknown-linux-musl"
+          curl -fsSLo wz-SHA256SUMS "$WARPZONE_RELEASES/v$W/SHA256SUMS"
+          grep " wz-$W-x86_64-unknown-linux-musl\$" wz-SHA256SUMS | sed "s/wz-$W-x86_64-unknown-linux-musl/wz/" | sha256sum -c
+          chmod +x wz
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --title "GTetrinet NG $V" --notes-file notes.md
+          gh release upload "v$V" out/* --clobber
+      - name: Publish on warpzone.gg
+        env:
+          WARPZONE_SERVER: https://warpzone.gg
+          WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
+        run: |
+          [ -n "$WARPZONE_PUBLISH_TOKEN" ] || { echo "secret WARPZONE_PUBLISH_TOKEN is missing" >&2; exit 1; }
+          ./wz publish gtetrinet-ng "$V" --name "GTetrinet NG $V" --notes notes.md \
+            --descriptor packaging/warpzone/gtetrinet-ng.toml \
+            out/gtetrinet-ng-linux-x86_64.tar.gz out/gtetrinet-ng-windows-x86_64.zip \
+            out/gtetrinet-ng-macos-universal.tar.gz out/gtetrinet-ng-android.apk
+          curl -fsS "$WARPZONE_SERVER/api/v1/games/gtetrinet-ng/releases/$V" | head -c 600; echo

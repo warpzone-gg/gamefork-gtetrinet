@@ -1,0 +1,201 @@
+# Warpzone descriptor for warpzone.gg (hosted releases, published by the release workflow
+# with `wz publish`). The archives are flat, so the paths below are
+# relative to the install folder whether or not the launcher strips a top folder.
+id = "gtetrinet-ng"
+name = "GTetrinet NG"
+tagline = "Classic TetriNET: up to twelve players on one screen, or online"
+description = """
+The continuation of GTetrinet, the classic TetriNET client. Up to twelve keyboards and
+controllers play together on one screen (Steam Deck included) against each other or computer
+opponents; the same game also plays on classic TetriNET servers, which have six slots.
+
+GTetrinet is free software (GPL v2) by Ka-shu Wong and its contributors; this is an independent, AI-led fork of it (source: github.com/warpzone-gg/gamefork-gtetrinet), not affiliated with or endorsed by the GTetrinet authors, the GNOME project or The Tetris Company."""
+homepage = "https://github.com/warpzone-gg/gamefork-gtetrinet"
+local_players = 12
+tier = 2
+
+[install]
+hosted = true
+
+[install.assets]
+linux = "gtetrinet-ng-linux-x86_64.tar.gz"
+windows = "gtetrinet-ng-windows-x86_64.zip"
+macos = "gtetrinet-ng-macos-universal.tar.gz"
+android = "gtetrinet-ng-android.apk"
+
+[launch]
+# Play over Warpzone (Linux, Windows, macOS and Android; Android gets these as warpzone.args)
+join = ["--warpzone-join", "{room}"]
+host = ["--warpzone-host"]
+
+[launch.exec]
+linux = "bin/gtetrinet-ng"
+windows = "gtetrinet-ng.exe"
+macos = "GTetrinet NG.app/Contents/MacOS/gtetrinet-ng"
+android = "gg.warpzone.gtetrinetng"
+
+[rooms]
+max_players = 8
+presets = [{ id = "ffa", label = "TetriNET" }]
+
+# Block themes (src/app/themes.c): a GTetrinet theme folder (theme.cfg, blocks.png in GTetrinet's
+# layout, optional WAV sounds) at the top of the archive, or one per subfolder. The game reads the
+# launcher's active.lock.json at start and when Options opens; themes are cosmetic and local, so
+# rooms do not carry them.
+[mods]
+categories = [{ id = "blocks", label = "Block themes", description = "GTetrinet theme folders: theme.cfg, blocks.png and optional sounds, picked under Options -> Block style" }]
+max_size_mb = 10
+contains_code = false
+install = "extract"
+loads_active = true
+
+# Ranked queues (src/app/warpzone.c gtn_wz_queues): one player per machine, stock rules,
+# placements from the winner list. Seasons are quarterly.
+[[ladder]]
+id = "1v1"
+title = "1 vs 1"
+teams = 2
+
+[[ladder]]
+id = "ffa4"
+title = "Free for all, 4 players"
+teams = 4
+
+[[ladder]]
+id = "ffa6"
+title = "Free for all, 6 players"
+teams = 6
+
+# Leaderboards (gtn_wz_boards): every account's totals over all its games, and its best game
+[[leaderboards]]
+id = "wins"
+title = "Wins"
+kind = "score"
+
+[[leaderboards]]
+id = "lines"
+title = "Lines cleared"
+kind = "score"
+
+[[leaderboards]]
+id = "tetrises"
+title = "Tetrises (four lines at once)"
+kind = "score"
+
+[[leaderboards]]
+id = "specials"
+title = "Specials used"
+kind = "score"
+
+[[leaderboards]]
+id = "score"
+title = "Best game (points)"
+kind = "score"
+seasonal = true
+
+
+# How much of the Warpzone baseline the game has today (docs/warpzone-game.md).
+[features]
+singleplayer = true
+bots = true
+local_players = 12
+local_modes = "n/a"
+online_players = 8
+online_native = true
+archon = "n/a"
+view_toggle = "n/a"
+resilient = true
+ladder = true
+leaderboards = true
+input = ["keyboard", "controller", "touch"]
+glyphs = true
+accounts_per_seat = true
+sync = ["settings", "progress"]
+offline = true
+coop_campaign = "n/a"
+bot_training = true
+mods = true
+warp = true
+common_settings = true
+platforms_equal = false
+achievements = true
+friends = true
+spectators = true
+replays = true
+replay_resume = "n/a"
+translations = ["en", "de", "fr", "es", "zh-Hans", "ru"]
+unsupported_reason = { platforms_equal = "The Android app does not load launcher mods (block themes) yet.", online_players = "TetriNET rooms hold eight players." }
+
+# Our own achievements (src/app/achieve.c; test_achieve checks ids, points and texts agree).
+[[achievements]]
+id = "first-game"
+points = 5
+name = { en = "First drop", de = "Erster Stein", fr = "Première pièce", es = "Primera pieza", "zh-Hans" = "第一块", ru = "Первая фигура" }
+description = { en = "Play a game to the end", de = "Spiele ein Spiel bis zum Ende", fr = "Joue une partie jusqu'au bout", es = "Juega una partida hasta el final", "zh-Hans" = "完整地玩完一局", ru = "Сыграй партию до конца" }
+
+[[achievements]]
+id = "first-win"
+points = 10
+name = { en = "Last one standing", de = "Letzter im Feld", fr = "Dernier debout", es = "El último en pie", "zh-Hans" = "坚持到最后", ru = "Последний выживший" }
+description = { en = "Win a game against at least one other player", de = "Gewinne ein Spiel gegen mindestens einen anderen Spieler", fr = "Gagne une partie contre au moins un autre joueur", es = "Gana una partida contra al menos otro jugador", "zh-Hans" = "在至少有一名对手的对局中获胜", ru = "Выиграй партию хотя бы у одного соперника" }
+
+[[achievements]]
+id = "tetris"
+points = 10
+name = { en = "Four at once", de = "Vier auf einmal", fr = "Quatre d'un coup", es = "Cuatro de golpe", "zh-Hans" = "一次四行", ru = "Четыре разом" }
+description = { en = "Clear four lines with one piece", de = "Räume vier Reihen mit einem Stein ab", fr = "Efface quatre lignes avec une seule pièce", es = "Borra cuatro líneas con una sola pieza", "zh-Hans" = "用一个方块消除四行", ru = "Убери четыре линии одной фигурой" }
+
+[[achievements]]
+id = "special"
+points = 5
+name = { en = "Special delivery", de = "Sonderlieferung", fr = "Livraison spéciale", es = "Entrega especial", "zh-Hans" = "特快专递", ru = "Особая доставка" }
+description = { en = "Use a special", de = "Setze ein Spezial ein", fr = "Utilise un spécial", es = "Usa un especial", "zh-Hans" = "使用一个道具", ru = "Примени спецблок" }
+
+[[achievements]]
+id = "immune"
+points = 10
+name = { en = "Untouchable", de = "Unantastbar", fr = "Intouchable", es = "Intocable", "zh-Hans" = "刀枪不入", ru = "Неприкасаемый" }
+description = { en = "Let Immunity stop a special sent at you", de = "Lass Immunität ein Spezial gegen dich abwehren", fr = "Laisse l'Immunité arrêter un spécial lancé sur toi", es = "Deja que la Inmunidad pare un especial contra ti", "zh-Hans" = "让免疫挡下对你使用的道具", ru = "Пусть Иммунитет остановит спецблок против тебя" }
+
+[[achievements]]
+id = "lines-50"
+points = 15
+name = { en = "Fifty lines", de = "Fünfzig Reihen", fr = "Cinquante lignes", es = "Cincuenta líneas", "zh-Hans" = "五十行", ru = "Пятьдесят линий" }
+description = { en = "Clear 50 lines in one game", de = "Räume 50 Reihen in einem Spiel ab", fr = "Efface 50 lignes en une partie", es = "Borra 50 líneas en una partida", "zh-Hans" = "在一局中消除 50 行", ru = "Убери 50 линий за одну партию" }
+
+[[achievements]]
+id = "under-fire"
+points = 20
+name = { en = "Under fire", de = "Unter Beschuss", fr = "Sous le feu", es = "Bajo fuego", "zh-Hans" = "枪林弹雨", ru = "Под огнём" }
+description = { en = "Win a game after five specials from others hit you", de = "Gewinne ein Spiel, nachdem dich fünf Specials anderer getroffen haben", fr = "Gagne une partie après avoir reçu cinq spéciaux des autres", es = "Gana una partida después de recibir cinco especiales de otros", "zh-Hans" = "被别人的道具击中五次后仍赢得对局", ru = "Выиграй партию, получив пять спецблоков от других" }
+
+[[achievements]]
+id = "full-house"
+points = 20
+name = { en = "Full house", de = "Volles Haus", fr = "Salle comble", es = "Lleno total", "zh-Hans" = "满座", ru = "Аншлаг" }
+description = { en = "Win a game that started with six or more players", de = "Gewinne ein Spiel, das mit sechs oder mehr Spielern begann", fr = "Gagne une partie commencée à six joueurs ou plus", es = "Gana una partida que empezó con seis o más jugadores", "zh-Hans" = "赢得一局开始时有六名或更多玩家的对局", ru = "Выиграй партию, начатую шестью или более игроками" }
+
+[[achievements]]
+id = "machine-breaker"
+points = 15
+name = { en = "Machine breaker", de = "Maschinenstürmer", fr = "Briseur de machines", es = "Rompemáquinas", "zh-Hans" = "机器克星", ru = "Гроза машин" }
+description = { en = "Win a game against a Hard computer player", de = "Gewinne ein Spiel gegen einen schweren Computergegner", fr = "Gagne une partie contre un ordinateur difficile", es = "Gana una partida contra un ordenador difícil", "zh-Hans" = "在有困难电脑玩家的对局中获胜", ru = "Выиграй партию у сложного компьютера" }
+
+[[achievements]]
+id = "team-win"
+points = 10
+name = { en = "Team player", de = "Teamplayer", fr = "Esprit d'équipe", es = "Juego en equipo", "zh-Hans" = "团队精神", ru = "Командный игрок" }
+description = { en = "Win a game in a team with another player", de = "Gewinne ein Spiel im Team mit einem anderen Spieler", fr = "Gagne une partie en équipe avec un autre joueur", es = "Gana una partida en equipo con otro jugador", "zh-Hans" = "与另一名玩家组队赢得一局", ru = "Выиграй партию в команде с другим игроком" }
+
+[[achievements]]
+id = "ten-wins"
+points = 25
+name = { en = "Ten wins", de = "Zehn Siege", fr = "Dix victoires", es = "Diez victorias", "zh-Hans" = "十场胜利", ru = "Десять побед" }
+description = { en = "Win ten games", de = "Gewinne zehn Spiele", fr = "Gagne dix parties", es = "Gana diez partidas", "zh-Hans" = "赢得十局", ru = "Выиграй десять партий" }
+
+[[achievements]]
+id = "couch-party"
+points = 10
+scope = "group"
+name = { en = "Couch party", de = "Sofa-Party", fr = "Soirée canapé", es = "Fiesta en el sofá", "zh-Hans" = "沙发派对", ru = "Диванная вечеринка" }
+description = { en = "Play a game with four or more people on one screen", de = "Spiele ein Spiel mit vier oder mehr Leuten an einem Bildschirm", fr = "Joue une partie à quatre ou plus sur un seul écran", es = "Juega una partida con cuatro o más personas en una pantalla", "zh-Hans" = "四人或更多人在同一屏幕上玩一局", ru = "Сыграй партию вчетвером или больше у одного экрана" }

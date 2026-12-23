@@ -1,0 +1,57 @@
+# Every push and pull request: the tests with AddressSanitizer/UBSan (with and without
+# libwarpzone), the Windows cross build and the macOS build with its tests.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        warpzone: [with, without]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev ninja-build python3-pil
+      - name: Build and test (Debug, ASan + UBSan)
+        env:
+          GTN_NO_REPORT: "1"
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          WZ=""
+          [ "${{ matrix.warpzone }}" = with ] && WZ=$(tools/ci/libwarpzone.sh x86_64-linux-gnu)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGTN_WARPZONE_DIR="$WZ" \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          cmake --build build
+          ctest --test-dir build --output-on-failure -j2 || ctest --test-dir build --output-on-failure --rerun-failed
+          python3 tests/test_i18n_strings.py
+
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 ninja-build
+      - name: Cross build with libwarpzone
+        run: tools/ci/build-release.sh windows
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ninja sdl2
+      - name: Build and test
+        env:
+          GTN_NO_REPORT: "1"
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGTN_WARPZONE_DIR="$(tools/ci/libwarpzone.sh universal-apple-darwin)"
+          cmake --build build
+          ctest --test-dir build --output-on-failure

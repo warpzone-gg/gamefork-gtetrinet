@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/game_bg</item>
+        <item name="android:colorPrimary">@color/ic_launcher_bg</item>
+        <item name="android:colorPrimaryDark">@color/game_bg</item>
+        <item name="android:colorAccent">@color/game_accent</item>
+        <item name="android:statusBarColor">@color/game_bg</item>
+        <item name="android:navigationBarColor">@color/game_bg</item>
+    </style>
+</resources>
